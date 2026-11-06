@@ -1,57 +1,55 @@
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api'
+  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080/api";
 
 export interface AppEntity {
-  id: number
-  name: string
-  fields: EntityField[]
+  id: number;
+  name: string;
+  fields: EntityField[];
 }
 
 export interface EntityField {
-  id: number
-  name: string
-  type: string
-  required: boolean
-  minLength: number | null
-  maxLength: number | null
-  minValue: number | null
-  maxValue: number | null
+  id: number;
+  name: string;
+  type: string;
+  required: boolean;
+  minLength: number | null;
+  maxLength: number | null;
+  minValue: number | null;
+  maxValue: number | null;
 }
 
 export interface CreateEntityRequest {
-  name: string
+  name: string;
 }
 
 export interface CreateFieldRequest {
-  name: string
-  type: string
-  required: boolean
-  minLength?: number | null
-  maxLength?: number | null
-  minValue?: number | null
-  maxValue?: number | null
+  name: string;
+  type: string;
+  required: boolean;
+  minLength?: number | null;
+  maxLength?: number | null;
+  minValue?: number | null;
+  maxValue?: number | null;
 }
 
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const errorText = await response.text()
+    const errorText = await response.text();
 
     throw new Error(
       errorText || `Request failed with status ${response.status}`,
-    )
+    );
   }
 
-  return response.json() as Promise<T>
+  return response.json() as Promise<T>;
 }
 
-export async function getEntities(
-  applicationId: number,
-): Promise<AppEntity[]> {
+export async function getEntities(applicationId: number): Promise<AppEntity[]> {
   const response = await fetch(
     `${API_BASE_URL}/applications/${applicationId}/entities`,
-  )
+  );
 
-  return handleResponse<AppEntity[]>(response)
+  return handleResponse<AppEntity[]>(response);
 }
 
 export async function createEntity(
@@ -61,15 +59,15 @@ export async function createEntity(
   const response = await fetch(
     `${API_BASE_URL}/applications/${applicationId}/entities`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(request),
     },
-  )
+  );
 
-  return handleResponse<AppEntity>(response)
+  return handleResponse<AppEntity>(response);
 }
 
 export async function getFields(
@@ -78,9 +76,9 @@ export async function getFields(
 ): Promise<EntityField[]> {
   const response = await fetch(
     `${API_BASE_URL}/applications/${applicationId}/entities/${entityId}/fields`,
-  )
+  );
 
-  return handleResponse<EntityField[]>(response)
+  return handleResponse<EntityField[]>(response);
 }
 
 export async function createField(
@@ -91,15 +89,15 @@ export async function createField(
   const response = await fetch(
     `${API_BASE_URL}/applications/${applicationId}/entities/${entityId}/fields`,
     {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(request),
     },
-  )
+  );
 
-  return handleResponse<EntityField>(response)
+  return handleResponse<EntityField>(response);
 }
 export async function deleteField(
   applicationId: number,
@@ -116,4 +114,27 @@ export async function deleteField(
   if (!response.ok) {
     throw new Error(`Failed to delete field. Status: ${response.status}`);
   }
+}
+export async function updateField(
+  applicationId: number,
+  entityId: number,
+  fieldId: number,
+  request: CreateFieldRequest,
+): Promise<EntityField> {
+  const response = await fetch(
+    `${API_BASE_URL}/applications/${applicationId}/entities/${entityId}/fields/${fieldId}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(request),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to update field. Status: ${response.status}`);
+  }
+
+  return response.json();
 }

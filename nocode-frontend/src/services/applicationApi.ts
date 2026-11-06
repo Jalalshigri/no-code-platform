@@ -4,6 +4,7 @@ export interface Application {
   id: number;
   name: string;
   description: string;
+  status: "Published" | "Draft";
 }
 
 export interface ApplicationRequest {

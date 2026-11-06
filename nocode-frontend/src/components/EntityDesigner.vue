@@ -7,6 +7,7 @@ import {
   createEntity,
   getFields,
   createField,
+  updateField,
   deleteField,
   type AppEntity,
   type EntityField,
@@ -18,11 +19,15 @@ const selectedApplicationId = ref<number | null>(null);
 const entities = ref<AppEntity[]>([]);
 const loading = ref(false);
 const saving = ref(false);
+
 const errorMessage = ref("");
 const successMessage = ref("");
+
 const newEntityName = ref("");
 const selectedEntityId = ref<number | null>(null);
 const fields = ref<EntityField[]>([]);
+
+const editingFieldId = ref<number | null>(null);
 
 const newFieldName = ref("");
 const newFieldType = ref("STRING");
@@ -32,34 +37,45 @@ const newFieldMinLength = ref<number | null>(null);
 const newFieldMaxLength = ref<number | null>(null);
 const newFieldMinValue = ref<number | null>(null);
 const newFieldMaxValue = ref<number | null>(null);
+
 onMounted(async () => {
   try {
     applications.value = await getApplications();
   } catch (error) {
     errorMessage.value =
-      error instanceof Error ? error.message : "unable to load appliations";
+      error instanceof Error
+        ? error.message
+        : "Unable to load applications.";
   }
 });
+
 async function loadEntities() {
-  if (selectedApplicationId.value == null) {
+  if (selectedApplicationId.value === null) {
     entities.value = [];
+    fields.value = [];
+    selectedEntityId.value = null;
+    editingFieldId.value = null;
     return;
   }
 
   loading.value = true;
   errorMessage.value = "";
   successMessage.value = "";
+  fields.value = [];
+  selectedEntityId.value = null;
+  editingFieldId.value = null;
+
   try {
     const result = await getEntities(selectedApplicationId.value);
-
     entities.value = Array.isArray(result) ? result : [];
   } catch (error) {
     errorMessage.value =
-      error instanceof Error ? error.message : "unable to load entity";
+      error instanceof Error ? error.message : "Unable to load entities.";
   } finally {
     loading.value = false;
   }
 }
+
 async function loadFields(entityId: number) {
   if (selectedApplicationId.value === null) {
     fields.value = [];
@@ -68,25 +84,61 @@ async function loadFields(entityId: number) {
 
   selectedEntityId.value = entityId;
   fields.value = [];
+  editingFieldId.value = null;
   errorMessage.value = "";
   successMessage.value = "";
 
   try {
     const result = await getFields(selectedApplicationId.value, entityId);
-
     fields.value = Array.isArray(result) ? result : [];
   } catch (error) {
     errorMessage.value =
-      error instanceof Error ? error.message : "Unable to load fields";
+      error instanceof Error ? error.message : "Unable to load fields.";
   }
 }
-async function addField() {
-  if (selectedApplicationId.value === null) {
+
+function resetFieldForm() {
+  editingFieldId.value = null;
+  newFieldName.value = "";
+  newFieldType.value = "STRING";
+  newFieldRequired.value = false;
+  newFieldMinLength.value = null;
+  newFieldMaxLength.value = null;
+  newFieldMinValue.value = null;
+  newFieldMaxValue.value = null;
+}
+
+function startEditField(field: EntityField) {
+  editingFieldId.value = field.id;
+  newFieldName.value = field.name;
+  newFieldType.value = field.type;
+  newFieldRequired.value = field.required;
+
+  newFieldMinLength.value = field.minLength ?? null;
+  newFieldMaxLength.value = field.maxLength ?? null;
+  newFieldMinValue.value = field.minValue ?? null;
+  newFieldMaxValue.value = field.maxValue ?? null;
+
+  errorMessage.value = "";
+  successMessage.value = "";
+}
+
+function cancelEditField() {
+  resetFieldForm();
+  errorMessage.value = "";
+  successMessage.value = "";
+}
+
+async function saveField() {
+  const applicationId = selectedApplicationId.value;
+  const entityId = selectedEntityId.value;
+
+  if (applicationId === null) {
     errorMessage.value = "Please select an application first.";
     return;
   }
 
-  if (selectedEntityId.value === null) {
+  if (entityId === null) {
     errorMessage.value = "Please select an entity first.";
     return;
   }
@@ -94,7 +146,28 @@ async function addField() {
   const name = newFieldName.value.trim();
 
   if (name.length < 2 || name.length > 100) {
-    errorMessage.value = "Field name must be between 2 and 100 characters.";
+    errorMessage.value =
+      "Field name must be between 2 and 100 characters.";
+    return;
+  }
+
+  if (
+    newFieldMinLength.value !== null &&
+    newFieldMaxLength.value !== null &&
+    newFieldMinLength.value > newFieldMaxLength.value
+  ) {
+    errorMessage.value =
+      "Minimum length cannot exceed maximum length.";
+    return;
+  }
+
+  if (
+    newFieldMinValue.value !== null &&
+    newFieldMaxValue.value !== null &&
+    newFieldMinValue.value > newFieldMaxValue.value
+  ) {
+    errorMessage.value =
+      "Minimum value cannot exceed maximum value.";
     return;
   }
 
@@ -102,10 +175,22 @@ async function addField() {
     name,
     type: newFieldType.value as CreateFieldRequest["type"],
     required: newFieldRequired.value,
-    minLength: newFieldMinLength.value,
-    maxLength: newFieldMaxLength.value,
-    minValue: newFieldMinValue.value,
-    maxValue: newFieldMaxValue.value,
+    minLength:
+      newFieldType.value === "STRING" || newFieldType.value === "TEXT"
+        ? newFieldMinLength.value
+        : null,
+    maxLength:
+      newFieldType.value === "STRING" || newFieldType.value === "TEXT"
+        ? newFieldMaxLength.value
+        : null,
+    minValue:
+      newFieldType.value === "INTEGER" || newFieldType.value === "DECIMAL"
+        ? newFieldMinValue.value
+        : null,
+    maxValue:
+      newFieldType.value === "INTEGER" || newFieldType.value === "DECIMAL"
+        ? newFieldMaxValue.value
+        : null,
   };
 
   saving.value = true;
@@ -113,31 +198,43 @@ async function addField() {
   successMessage.value = "";
 
   try {
-    await createField(
-      selectedApplicationId.value,
-      selectedEntityId.value,
-      request,
-    );
+    if (editingFieldId.value !== null) {
+      await updateField(
+        applicationId,
+        entityId,
+        editingFieldId.value,
+        request,
+      );
 
-    newFieldName.value = "";
-    newFieldRequired.value = false;
-    newFieldMinLength.value = null;
-    newFieldMaxLength.value = null;
-    newFieldMinValue.value = null;
-    newFieldMaxValue.value = null;
+      resetFieldForm();
+      await loadFields(entityId);
 
-    await loadFields(selectedEntityId.value);
+      successMessage.value = "Field updated successfully.";
+    } else {
+      await createField(applicationId, entityId, request);
 
-    successMessage.value = "Field created successfully.";
+      resetFieldForm();
+      await loadFields(entityId);
+
+      successMessage.value = "Field created successfully.";
+    }
+
+    // Refresh entity information so field counts and lists stay current.
+    const result = await getEntities(applicationId);
+    entities.value = Array.isArray(result) ? result : [];
   } catch (error) {
     errorMessage.value =
-      error instanceof Error ? error.message : "Unable to create field.";
+      error instanceof Error ? error.message : "Unable to save field.";
   } finally {
     saving.value = false;
   }
 }
+
 async function removeField(fieldId: number) {
-  if (selectedApplicationId.value === null || selectedEntityId.value === null) {
+  const applicationId = selectedApplicationId.value;
+  const entityId = selectedEntityId.value;
+
+  if (applicationId === null || entityId === null) {
     return;
   }
 
@@ -154,13 +251,16 @@ async function removeField(fieldId: number) {
   successMessage.value = "";
 
   try {
-    await deleteField(
-      selectedApplicationId.value,
-      selectedEntityId.value,
-      fieldId,
-    );
+    await deleteField(applicationId, entityId, fieldId);
 
-    await loadFields(selectedEntityId.value);
+    if (editingFieldId.value === fieldId) {
+      resetFieldForm();
+    }
+
+    await loadFields(entityId);
+
+    const result = await getEntities(applicationId);
+    entities.value = Array.isArray(result) ? result : [];
 
     successMessage.value = "Field deleted successfully.";
   } catch (error) {
@@ -170,32 +270,43 @@ async function removeField(fieldId: number) {
     saving.value = false;
   }
 }
+
 async function addEntity() {
+  const applicationId = selectedApplicationId.value;
   const name = newEntityName.value.trim();
-  if (selectedApplicationId.value === null) {
-    errorMessage.value = "plsase select an appliation frist";
+
+  if (applicationId === null) {
+    errorMessage.value = "Please select an application first.";
     return;
   }
+
   if (name.length < 2 || name.length > 100) {
-    errorMessage.value = "Entity name must ne between 2 and 100 characters";
+    errorMessage.value =
+      "Entity name must be between 2 and 100 characters.";
     return;
   }
+
   saving.value = true;
   errorMessage.value = "";
   successMessage.value = "";
+
   try {
-    await createEntity(selectedApplicationId.value, { name });
+    await createEntity(applicationId, { name });
+
     newEntityName.value = "";
-    successMessage.value = "Entity created successfully";
+
     await loadEntities();
+
+    successMessage.value = "Entity created successfully.";
   } catch (error) {
     errorMessage.value =
-      error instanceof Error ? error.message : "Unable to create entity";
+      error instanceof Error ? error.message : "Unable to create entity.";
   } finally {
     saving.value = false;
   }
 }
 </script>
+
 <template>
   <section class="entity-designer">
     <div class="designer-header">
@@ -246,7 +357,7 @@ async function addEntity() {
             class="primary-button"
             :disabled="saving || selectedApplicationId === null"
           >
-            {{ saving ? "Creating..." : "+ Create entity" }}
+            {{ saving ? "Saving..." : "+ Create entity" }}
           </button>
         </form>
       </div>
@@ -281,7 +392,6 @@ async function addEntity() {
           <div class="entity-card-icon">▤</div>
 
           <h3>{{ entity.name }}</h3>
-
           <p>Entity ID: {{ entity.id }}</p>
 
           <div class="entity-card-footer">
@@ -309,6 +419,7 @@ async function addEntity() {
           </div>
 
           <p v-else class="no-fields-message">No fields added yet.</p>
+
           <button
             type="button"
             class="primary-button"
@@ -329,13 +440,56 @@ async function addEntity() {
         <p>Choose an application to view its entities.</p>
       </div>
     </div>
+
     <!-- Field Management -->
     <div v-if="selectedEntityId !== null" class="designer-panel field-panel">
       <h2>Manage Fields</h2>
+      <p>Add a field or edit an existing field for the selected entity.</p>
 
-      <p>Add a field to the selected entity.</p>
+      <div v-if="fields.length > 0" class="managed-fields-list">
+        <h3>Existing Fields</h3>
 
-      <form @submit.prevent="addField">
+        <div
+          v-for="field in fields"
+          :key="field.id"
+          class="entity-field-item"
+        >
+          <div>
+            <strong>{{ field.name }}</strong>
+            <span class="field-type">{{ field.type }}</span>
+          </div>
+
+          <div class="field-actions">
+            <span v-if="field.required" class="required-badge">
+              Required
+            </span>
+
+            <button
+              type="button"
+              class="secondary-button"
+              :disabled="saving"
+              @click="startEditField(field)"
+            >
+              Edit
+            </button>
+
+            <button
+              type="button"
+              class="delete-field-button"
+              :disabled="saving"
+              @click="removeField(field.id)"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p v-else class="no-fields-message">No fields added yet.</p>
+
+      <form @submit.prevent="saveField">
+        <h3>{{ editingFieldId !== null ? "Edit Field" : "Add Field" }}</h3>
+
         <div class="form-group">
           <label for="field-name">Field Name</label>
 
@@ -421,18 +575,28 @@ async function addEntity() {
           </div>
         </div>
 
-        <button type="submit" class="primary-button" :disabled="saving">
-          {{ saving ? "Saving..." : "Add Field" }}
-        </button>
+        <div class="field-actions">
+          <button type="submit" class="primary-button" :disabled="saving">
+            {{
+              saving
+                ? "Saving..."
+                : editingFieldId !== null
+                  ? "Save Changes"
+                  : "Add Field"
+            }}
+          </button>
+
+          <button
+            v-if="editingFieldId !== null"
+            type="button"
+            class="secondary-button"
+            :disabled="saving"
+            @click="cancelEditField"
+          >
+            Cancel
+          </button>
+        </div>
       </form>
-
-      <p v-if="errorMessage" class="error-message">
-        {{ errorMessage }}
-      </p>
-
-      <p v-if="successMessage" class="success-message">
-        {{ successMessage }}
-      </p>
     </div>
   </section>
 </template>

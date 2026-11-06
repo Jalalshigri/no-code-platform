@@ -1455,3 +1455,23 @@ h1 {
     font-size: 11px;
   }
 }
+
+.delete-field-button {
+  padding: 6px 10px;
+  border: 1px solid #f0caca;
+  border-radius: 6px;
+  background: #fff;
+  color: #c62828;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.delete-field-button:hover:not(:disabled) {
+  background: #fff1f1;
+}
+
+.delete-field-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
