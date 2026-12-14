@@ -12,13 +12,30 @@ export interface RecordRequest {
   data: Record<string, unknown>;
 }
 
+
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const message = await response.text();
+    const responseText = await response.text();
 
-    throw new Error(
-      message || `Request failed with status ${response.status}`,
-    );
+    let message = `Request failed with status ${response.status}`;
+
+    if (responseText) {
+      try {
+        const errorData = JSON.parse(responseText);
+
+        if (typeof errorData.error === "string") {
+          message = errorData.error;
+        } else if (typeof errorData.message === "string") {
+          message = errorData.message;
+        } else {
+          message = responseText;
+        }
+      } catch {
+        message = responseText;
+      }
+    }
+
+    throw new Error(message);
   }
 
   if (response.status === 204) {
@@ -27,6 +44,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
 
   return response.json() as Promise<T>;
 }
+
 
 export async function getRecords(
   applicationId: number,

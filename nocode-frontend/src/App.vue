@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
+import Dashboard from "./components/Dashboard.vue";
 import EntityDesigner from "./components/EntityDesigner.vue";
 import RecordManager from "./components/RecordManager.vue";
 import "./style.css";
@@ -11,10 +12,16 @@ import {
   updateApplication as updateApplicationApi,
   type Application,
 } from "./services/applicationApi";
-const currentView = ref<"applications" | "data-models" | "records">(
-  "applications",
-);
+const currentView = ref<
+  "dashboard" | "applications" | "data-models" | "records"
+>("dashboard");
 const applications = ref<Application[]>([]);
+const selectedApplicationId = ref<number | null>(null);
+
+function openApplicationDataModels(applicationId: number) {
+  selectedApplicationId.value = applicationId;
+  currentView.value = "data-models";
+}
 const loading = ref(false);
 const errorMessage = ref("");
 
@@ -112,11 +119,11 @@ async function deleteApplication(id: number) {
     );
   }
 }
-  function startEditing(application: Application) {
-    editingApplicationId.value = application.id;
-    editApplicationName.value = application.name;
-    editApplicationDescription.value = application.description ?? "";
-  }
+function startEditing(application: Application) {
+  editingApplicationId.value = application.id;
+  editApplicationName.value = application.name;
+  editApplicationDescription.value = application.description ?? "";
+}
 
 async function saveApplicationChanges() {
   const id = editingApplicationId.value;
@@ -183,6 +190,15 @@ async function saveApplicationChanges() {
         <a
           href="#"
           class="nav-link"
+          :class="{ active: currentView === 'dashboard' }"
+          @click.prevent="currentView = 'dashboard'"
+        >
+          <span>▦</span>
+          Dashboard
+        </a>
+        <a
+          href="#"
+          class="nav-link"
           :class="{ active: currentView === 'data-models' }"
           @click.prevent="currentView = 'data-models'"
         >
@@ -240,7 +256,17 @@ async function saveApplicationChanges() {
       </header>
 
       <section class="page-content">
-        <EntityDesigner v-if="currentView === 'data-models'" />
+        <Dashboard
+          v-if="currentView === 'dashboard'"
+          :applications="applications"
+          @select-application="openApplicationDataModels"
+        />
+        <EntityDesigner
+          v-else-if="currentView === 'data-models'"
+          :initial-application-id="selectedApplicationId"
+          @back-to-dashboard="currentView = 'dashboard'"
+        />
+
         <RecordManager v-else-if="currentView === 'records'" />
 
         <template v-else>
@@ -392,8 +418,8 @@ async function saveApplicationChanges() {
                   >
                   <button
                     class="edit-button"
-  
-                    @click="startEditing(application)">
+                    @click="startEditing(application)"
+                  >
                     Edit
                   </button>
 

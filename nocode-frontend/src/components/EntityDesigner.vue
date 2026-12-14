@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { getApplications, type Application } from "../services/applicationApi";
-
+const emit = defineEmits<{
+  (event: "back-to-dashboard"): void;
+}>();
 import {
   getEntities,
   createEntity,
@@ -13,9 +15,16 @@ import {
   type EntityField,
   type CreateFieldRequest,
 } from "../services/entityApi";
-
+const props = defineProps<{
+  initialApplicationId: number | null;
+}>();
 const applications = ref<Application[]>([]);
 const selectedApplicationId = ref<number | null>(null);
+const selectedApplication = computed(() =>
+  applications.value.find(
+    (application) => application.id === selectedApplicationId.value,
+  ),
+);
 const entities = ref<AppEntity[]>([]);
 const loading = ref(false);
 const saving = ref(false);
@@ -43,12 +52,19 @@ onMounted(async () => {
     applications.value = await getApplications();
   } catch (error) {
     errorMessage.value =
-      error instanceof Error
-        ? error.message
-        : "Unable to load applications.";
+      error instanceof Error ? error.message : "Unable to load applications.";
   }
 });
-
+watch(
+  () => props.initialApplicationId,
+  (applicationId) => {
+    if (applicationId !== null) {
+      selectedApplicationId.value = applicationId;
+      loadEntities();
+    }
+  },
+  { immediate: true },
+);
 async function loadEntities() {
   if (selectedApplicationId.value === null) {
     entities.value = [];
@@ -146,8 +162,7 @@ async function saveField() {
   const name = newFieldName.value.trim();
 
   if (name.length < 2 || name.length > 100) {
-    errorMessage.value =
-      "Field name must be between 2 and 100 characters.";
+    errorMessage.value = "Field name must be between 2 and 100 characters.";
     return;
   }
 
@@ -156,8 +171,7 @@ async function saveField() {
     newFieldMaxLength.value !== null &&
     newFieldMinLength.value > newFieldMaxLength.value
   ) {
-    errorMessage.value =
-      "Minimum length cannot exceed maximum length.";
+    errorMessage.value = "Minimum length cannot exceed maximum length.";
     return;
   }
 
@@ -166,8 +180,7 @@ async function saveField() {
     newFieldMaxValue.value !== null &&
     newFieldMinValue.value > newFieldMaxValue.value
   ) {
-    errorMessage.value =
-      "Minimum value cannot exceed maximum value.";
+    errorMessage.value = "Minimum value cannot exceed maximum value.";
     return;
   }
 
@@ -199,12 +212,7 @@ async function saveField() {
 
   try {
     if (editingFieldId.value !== null) {
-      await updateField(
-        applicationId,
-        entityId,
-        editingFieldId.value,
-        request,
-      );
+      await updateField(applicationId, entityId, editingFieldId.value, request);
 
       resetFieldForm();
       await loadFields(entityId);
@@ -281,8 +289,7 @@ async function addEntity() {
   }
 
   if (name.length < 2 || name.length > 100) {
-    errorMessage.value =
-      "Entity name must be between 2 and 100 characters.";
+    errorMessage.value = "Entity name must be between 2 and 100 characters.";
     return;
   }
 
@@ -313,10 +320,25 @@ async function addEntity() {
       <div>
         <p class="eyebrow">DATA MODELING</p>
         <h1>Entity Designer</h1>
+
         <p class="description">
           Define the data structure for your application.
         </p>
+
+        <p v-if="selectedApplication" class="selected-application">
+          Selected Application:
+          <strong>{{ selectedApplication.name }}</strong>
+          (ID: {{ selectedApplication.id }})
+        </p>
       </div>
+
+      <button
+        type="button"
+        class="secondary-button"
+        @click="emit('back-to-dashboard')"
+      >
+        ← Back to Dashboard
+      </button>
     </div>
 
     <div class="designer-panel">
@@ -449,20 +471,14 @@ async function addEntity() {
       <div v-if="fields.length > 0" class="managed-fields-list">
         <h3>Existing Fields</h3>
 
-        <div
-          v-for="field in fields"
-          :key="field.id"
-          class="entity-field-item"
-        >
+        <div v-for="field in fields" :key="field.id" class="entity-field-item">
           <div>
             <strong>{{ field.name }}</strong>
             <span class="field-type">{{ field.type }}</span>
           </div>
 
           <div class="field-actions">
-            <span v-if="field.required" class="required-badge">
-              Required
-            </span>
+            <span v-if="field.required" class="required-badge"> Required </span>
 
             <button
               type="button"
